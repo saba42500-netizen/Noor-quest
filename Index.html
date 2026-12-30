@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Noor Quest v2 — Kids Islamic Game</title>
+  <style>
+    :root {
+      --bg: #f0f9f6;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #eab308;
+      --ok: #16a34a;
+      --warn: #ea580c;
+      --text: #132a28;
+      --muted: #4b6360;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      display: flex; justify-content: center; padding: 14px;
+    }
+    .app {
+      width: 100%; max-width: 560px; background: var(--card);
+      border-radius: 22px; padding: 18px; box-shadow: 0 12px 32px rgba(0,0,0,.08);
+    }
+    .top {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand h2 { margin: 0; color: var(--primary-dark); }
+    .stats { display: flex; gap: 8px; align-items: center; }
+    .pill {
+      background: #e6f4f1; color: var(--primary-dark); padding: 6px 11px;
+      border-radius: 999px; font-weight: 700; font-size: 13px;
+    }
+    .icon-btn {
+      border: 1px solid #cce3dd; background: #fff; border-radius: 999px;
+      padding: 6px 10px; cursor: pointer; font-size: 14px;
+    }
+    .levels {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 14px 0 10px;
+    }
+    .lvl-btn {
+      padding: 7px 4px; border-radius: 10px; border: 2px solid #d5e6e2;
+      background: #fff; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .lvl-btn.active { background: var(--accent); border-color: #ca8a04; color: #3b2a00; }
+    .lvl-btn.locked { opacity: 0.45; cursor: not-allowed; }
+    .progress-wrap {
+      background: #e6f0ed; height: 8px; border-radius: 999px; overflow: hidden; margin-bottom: 12px;
+    }
+    .progress-bar {
+      height: 100%; width: 0%; background: var(--primary); transition: width 0.3s ease;
+    }
+    .tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 14px;
+    }
+    button.tab {
+      border: 2px solid #d1e5e0; background: #fff; padding: 9px 4px;
+      border-radius: 12px; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    button.tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .box {
+      background: #f8fbfa; border: 1px solid #e2ece8; border-radius: 16px; padding: 16px;
+    }
+    .big-ar {
+      font-size: 46px; text-align: center; margin: 8px 0; line-height: 1.4;
+      font-family: "Traditional Arabic", "Amiri", serif;
+    }
+    .dua-ar {
+      font-size: 24px; text-align: center; margin: 8px 0; direction: rtl; line-height: 1.8;
+      font-family: "Traditional Arabic", "Amiri", serif; color: var(--primary-dark);
+    }
+    .sub { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .choice {
+      padding: 12px 10px; border-radius: 14px; border: 2px solid #cfe3dd;
+      background: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+    .choice:active { transform: scale(0.97); }
+    .choice.good { background: #dcfce7; border-color: var(--ok); }
+    .choice.try { background: #ffedd5; border-color: var(--warn); }
+    .msg { margin-top: 12px; min-height: 24px; font-weight: 700; text-align: center; font-size: 14px; }
+    .step-btn {
+      display: block; width: 100%; text-align: left; margin: 8px 0;
+      padding: 11px 13px; border-radius: 12px; border: 2px solid #cfe3dd;
+      background: #fff; font-weight: 600; font-size: 14px; cursor: pointer;
+    }
+    .step-btn.done { background: #dcfce7; border-color: var(--ok); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <div class="brand"><h2>Noor Quest v2</h2></div>
+      <div class="stats">
+        <div class="pill">Stars: <span id="stars">0</span></div>
+        <div class="pill">Lv <span id="curLvl">1</span>/5</div>
+        <button class="icon-btn" id="soundBtn" onclick="toggleSound()">Sound: On</button>
+      </div>
+    </div>
+
+    <div class="levels" id="levelBar"></div>
+    <div class="progress-wrap"><div class="progress-bar" id="lvlProgress"></div></div>
+
+    <div class="tabs">
+      <button class="tab active" onclick="switchMode('letters', this)">Harf Match</button>
+      <button class="tab" onclick="switchMode('duas', this)">Daily Duas</button>
+      <button class="tab" onclick="switchMode('wuzu', this)">Wuzu Order</button>
+      <button class="tab" onclick="switchMode('quiz', this)">Mini Quiz</button>
+    </div>
+
+    <div id="view" class="box"></div>
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <script>
+    // ---------- Sound Engine (Web Audio API - Offline) ----------
+    let soundOn = true;
+    let audioCtx = null;
+    function getCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      return audioCtx;
+    }
+    function playTone(freq, dur, type = 'sine', delay = 0) {
+      if (!soundOn) return;
+      const ctx = getCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + delay);
+      osc.stop(ctx.currentTime + delay + dur);
+    }
+    function sfxCorrect() { playTone(523.25, 0.12, 'triangle', 0); playTone(659.25, 0.16, 'triangle', 0.1); }
+    function sfxWrong() { playTone(220, 0.18, 'sine', 0); }
+    function sfxLevelUp() {
+      playTone(523.25, 0.12, 'triangle', 0);
+      playTone(659.25, 0.12, 'triangle', 0.12);
+      playTone(783.99, 0.25, 'triangle', 0.24);
+    }
+    function toggleSound() {
+      soundOn = !soundOn;
+      document.getElementById('soundBtn').textContent = soundOn ? 'Sound: On' : 'Sound: Off';
+    }
+
+    // ---------- Game State & 5 Levels ----------
+    const levelThresholds = [0, 8, 18, 30, 45]; // Stars needed to unlock Lv 1..5
+    let stars = 0;
+    let currentLevel = 1;
+    let mode = 'letters';
+
+    const lettersData = [
+      { lvl: 1, ar: 'ب', hint: 'Neeche ek nuqta', ans: 'Baa', opts: ['Alif', 'Baa', 'Taa', 'Jeem'] },
+      { lvl: 1, ar: 'ت', hint: 'Upar do nuqte', ans: 'Taa', opts: ['Baa', 'Taa', 'Saa', 'Noon'] },
+      { lvl: 2, ar: 'ن', hint: 'Bich me ek nuqta', ans: 'Noon', opts: ['Meem', 'Lam', 'Noon', 'Raa'] },
+      { lvl: 2, ar: 'س', hint: '3 daant, koi nuqta nahi', ans: 'Seen', opts: ['Sheen', 'Saad', 'Seen', 'Za'] },
+      { lvl: 3, ar: 'ق', hint: 'Upar do nuqte, ghol shakl', ans: 'Qaaf', opts: ['Faa', 'Qaaf', 'Kaaf', 'Waaw'] },
+      { lvl: 4, ar: 'ع', hint: 'Halaq se nikalne wala harf', ans: 'Ayn', opts: ['Ghayn', 'Haa', 'Ayn', 'Hamza'] },
+      { lvl: 5, ar: 'ض', hint: 'Zaban ki kinari se', ans: 'Daad', opts: ['Saad', 'Daad', 'Taa', 'Zaa'] }
+    ];
+
+    const duasData = [
+      { lvl: 1, ar: 'بِسْمِ اللّٰهِ', tr: 'Bismillah', ans: 'Kaam / khana shuru karne se pehle', opts: ['Kaam / khana shuru karne se pehle', 'Sone ke baad', 'Ghar se nikalte waqt', 'Chheenk aane par'] },
+      { lvl: 1, ar: 'اَلْحَمْدُ لِلّٰهِ', tr: 'Alhamdulillah', ans: 'Shukr ada karne / chheenk ke baad', opts: ['Khana shuru karne par', 'Shukr ada karne / chheenk ke baad', 'Wuzu se pehle', 'Sone se pehle'] },
+      { lvl: 2, ar: 'رَبِّ زِدْنِي عِلْمًا', tr: 'Rabbi zidni ilma', ans: 'Ilm badhane ki dua', opts: ['Sone ki dua', 'Ilm badhane ki dua', 'Safar ki dua', 'Masjid me daakhil hone ki'] },
+      { lvl: 3, ar: 'اَللّٰهُمَّ بِاسْمِكَ أَمُوتُ وَأَحْيَا', tr: 'Allahumma bismika amutu wa ahya', ans: 'Sone se pehle ki dua', opts: ['Sone se pehle ki dua', 'Subah uthne ki dua', 'Khane ke baad', 'Ghar me aane par'] },
+      { lvl: 4, ar: 'بِسْمِ اللّٰهِ تَوَكَّلْتُ عَلَى اللّٰهِ', tr: 'Bismillahi tawakkaltu alallah', ans: 'Ghar se nikalte waqt', opts: ['Ghar se nikalte waqt', 'Masjid se nikalte waqt', 'Aaina dekhne par', 'Barish ke waqt'] },
+      { lvl: 5, ar: 'غُفْرَانَكَ', tr: 'Ghufranaka', ans: 'Washroom se bahar nikalte waqt', opts: ['Washroom se bahar nikalte waqt', 'Sone se pehle', 'Safar se wapas aane par', 'Roza kholte waqt'] }
+    ];
+
+    const wuzuSteps = [
+      '1. Niyat aur Bismillah',
+      '2. Dono haath gatte tak dhona',
+      '3. Kulli aur naak saaf karna',
+      '4. Poora chehra dhona',
+      '5. Kohniyon samet dono haath dhona',
+      '6. Sar ka masah karna',
+      '7. Takhnon samet dono pair dhona'
+    ];
+    let wPool = [];
+    let wNext = 0;
+
+    const quizData = [
+      { lvl: 1, q: 'Rozana farz namaz kitni hain?', opts: ['3', '5', '7', '2'], ans: '5' },
+      { lvl: 1, q: 'Ramzan ke baad kaunsa din aata hai?', opts: ['Eid-ul-Adha', 'Eid-ul-Fitr', 'Ashura', 'Shaban'], ans: 'Eid-ul-Fitr' },
+      { lvl: 2, q: 'Islam ke arkan (pillars) kitne hain?', opts: ['4', '5', '6', '7'], ans: '5' },
+      { lvl: 3, q: 'Sabse pehli nazil hone wali surah kaunsi hai?', opts: ['Al-Fatihah', 'Al-Alaq', 'Al-Ikhlas', 'Al-Baqarah'], ans: 'Al-Alaq' },
+      { lvl: 4, q: 'Zohar ki farz rakatein kitni hoti hain?', opts: ['2', '3', '4', '6'], ans: '4' },
+      { lvl: 5, q: 'Hijri calendar ka pehla mahina kaunsa hai?', opts: ['Ramzan', 'Shawwal', 'Muharram', 'Safar'], ans: 'Muharram' }
+    ];
+
+    let idx = { letters: 0, duas: 0, quiz: 0 };
+
+    function getUnlockedMaxLevel() {
+      let max = 1;
+      for (let i = 0; i < levelThresholds.length; i++) {
+        if (stars >= levelThresholds[i]) max = i + 1;
+      }
+      return max;
+    }
+
+    function renderLevels() {
+      const bar = document.getElementById('levelBar');
+      const maxUnlocked = getUnlockedMaxLevel();
+      bar.innerHTML = [1, 2, 3, 4, 5].map(l => {
+        const locked = l > maxUnlocked;
+        const active = l === currentLevel;
+        return `<button class="lvl-btn ${active ? 'active' : ''} ${locked ? 'locked' : ''}" onclick="selectLevel(${l}, ${locked})">
+          Lv ${l}${locked ? ' 🔒' : ''}
+        </button>`;
+      }).join('');
+      document.getElementById('curLvl').textContent = currentLevel;
+
+      const nextThresh = levelThresholds[maxUnlocked] || levelThresholds[4];
+      const prevThresh = levelThresholds[maxUnlocked - 1] || 0;
+      const pct = maxUnlocked === 5 ? 100 : Math.min(100, Math.round(((stars - prevThresh) / (nextThresh - prevThresh)) * 100));
+      document.getElementById('lvlProgress').style.width = pct + '%';
+    }
+
+    function selectLevel(l, locked) {
+      if (locked) {
+        setMsg(`Level ${l} unlock karne ke liye ${levelThresholds[l - 1]} stars chahiye.`, '#ea580c');
+        return;
+      }
+      currentLevel = l;
+      wPool = [];
+      setMsg(`Level ${l} active!`);
+      renderLevels();
+      render();
+    }
+
+    function addStar(n = 1) {
+      const before = getUnlockedMaxLevel();
+      stars += n;
+      document.getElementById('stars').textContent = stars;
+      const after = getUnlockedMaxLevel();
+      if (after > before) {
+        sfxLevelUp();
+        setMsg(`MashaAllah! Level ${after} unlock ho gaya!`, '#16a34a');
+      }
+      renderLevels();
+    }
+
+    function setMsg(text, color = '#0f766e') {
+      const el = document.getElementById('msg');
+      el.textContent = text;
+      el.style.color = color;
+    }
+
+    function switchMode(newMode, btn) {
+      mode = newMode;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      setMsg('');
+      render();
+    }
+
+    function getPool(arr) {
+      const filtered = arr.filter(x => x.lvl <= currentLevel);
+      return filtered.length ? filtered : arr;
+    }
+
+    function render() {
+      const view = document.getElementById('view');
+      if (mode === 'letters') {
+        const pool = getPool(lettersData);
+        const item = pool[idx.letters % pool.length];
+        view.innerHTML = `
+          <div style="text-align:center;font-weight:700;">Is harf ka naam kya hai?</div>
+          <div class="big-ar">${item.ar}</div>
+          <div class="sub">Hint: ${item.hint}</div>
+          <div class="grid">
+            ${item.opts.map(o => `<button class="choice" onclick="checkChoice('letters','${o}','${item.ans}', this, ${currentLevel})">${o}</button>`).join('')}
+          </div>
+        `;
+      } else if (mode === 'duas') {
+        const pool = getPool(duasData);
+        const item = pool[idx.duas % pool.length];
+        view.innerHTML = `
+          <div style="text-align:center;font-weight:700;">Ye dua kab padhte hain?</div>
+          <div class="dua-ar">${item.ar}</div>
+          <div class="sub">${item.tr}</div>
+          <div class="grid">
+            ${item.opts.map(o => `<button class="choice" onclick="checkChoice('duas','${o.replace(/'/g, "\\'")}','${item.ans.replace(/'/g, "\\'")}', this, ${Math.max(2, currentLevel)})">${o}</button>`).join('')}
+          </div>
+        `;
+      } else if (mode === 'wuzu') {
+        const count = Math.min(wuzuSteps.length, 3 + currentLevel); // Lv1: 4 steps ... Lv4+: 7 steps
+        const activeSteps = wuzuSteps.slice(0, count);
+        if (wPool.length !== count) {
+          wPool = [...activeSteps].sort(() => Math.random() - 0.5);
+          wNext = 0;
+        }
+        view.innerHTML = `
+          <div style="font-weight:700;margin-bottom:8px;">Wuzu ke ${count} steps sahi order me tap karein:</div>
+          ${wPool.map(s => `<button class="step-btn" onclick="checkWuzu('${s.replace(/'/g, "\\'")}', ${count}, this)">${s.replace(/^\d+\.\s*/, '')}</button>`).join('')}
+        `;
+      } else {
+        const pool = getPool(quizData);
+        const item = pool[idx.quiz % pool.length];
+        view.innerHTML = `
+          <div style="font-weight:700;margin-bottom:8px;">${item.q}</div>
+          <div class="grid">
+            ${item.opts.map(o => `<button class="choice" onclick="checkChoice('quiz','${o.replace(/'/g, "\\'")}','${item.ans.replace(/'/g, "\\'")}', this, 2)">${o}</button>`).join('')}
+          </div>
+        `;
+      }
+    }
+
+    function checkChoice(key, val, ans, btn, reward) {
+      if (val === ans) {
+        btn.classList.add('good');
+        sfxCorrect();
+        addStar(reward);
+        setMsg(`MashaAllah! Sahi jawab (+${reward} Star${reward > 1 ? 's' : ''})`);
+        setTimeout(() => { idx[key]++; setMsg(''); render(); }, 700);
+      } else {
+        btn.classList.add('try');
+        sfxWrong();
+        setMsg('Dobara koshish karein — dhyan se padhein!', '#ea580c');
+      }
+    }
+
+    function checkWuzu(step, total, btn) {
+      if (btn.classList.contains('done')) return;
+      if (step === wuzuSteps[wNext]) {
+        btn.classList.add('done');
+        btn.textContent = step;
+        sfxCorrect();
+        wNext++;
+        if (wNext === total) {
+          addStar(3);
+          setMsg('Zabardast! Wuzu complete (+3 Stars)');
+          setTimeout(() => { wPool = []; render(); }, 1000);
+        } else {
+          setMsg(`Good! Ab step ${wNext + 1} chunein.`);
+        }
+      } else {
+        btn.classList.add('try');
+        sfxWrong();
+        setTimeout(() => btn.classList.remove('try'), 400);
+        setMsg('Ye step abhi nahi — pehle aane wala step tap karein.', '#ea580c');
+      }
+    }
+
+    renderLevels();
+    render();
+  </script>
+</body>
+</html>
